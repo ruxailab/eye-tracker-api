@@ -21,6 +21,11 @@ from app.models.session import Session
 
 # from app.services import database as db
 from app.services import gaze_tracker
+from app.services.model_comparison import (
+    evaluate_all_models,
+    legacy_model_name,
+    resolve_model_name,
+)
 
 
 # Constants
@@ -215,8 +220,27 @@ def calib_results():
     except IOError:
         print("I/O error")
 
-    # Run prediction
-    data = gaze_tracker.predict(calib_csv_file, k, model, model)
+    selected_legacy = legacy_model_name(model)
+    data = gaze_tracker.predict(calib_csv_file, k, selected_legacy, selected_legacy)
+
+    canonical_selected = resolve_model_name(model)
+    data["selected_model"] = canonical_selected
+    data["csv_file"] = os.path.basename(calib_csv_file)
+    try:
+        comp = evaluate_all_models(calib_csv_file, selected_model=model)
+        data["model_comparison"] = comp
+        if canonical_selected != selected_legacy and comp and comp.get("models"):
+            selected_entry = next(
+                (m for m in comp["models"] if m["model_name"] == canonical_selected),
+                None,
+            )
+            pts_map = selected_entry.get("stratified_80_20", {}).get("points_map") if selected_entry else None
+            if pts_map:
+                for x_key, inner in pts_map.items():
+                    data[x_key] = inner
+    except Exception as comp_err:
+        print(f"[calibration] model comparison error: {comp_err}")
+        data["model_comparison"] = None
 
     if from_ruxailab:
         try:
