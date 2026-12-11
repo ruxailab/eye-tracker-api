@@ -4,6 +4,9 @@ import os
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+import requests
+
 
 def test_health_endpoint(client):
     resp = client.get("/api/session/health")
@@ -40,6 +43,75 @@ def test_calib_validation_fails_without_data(client):
 
 def test_calib_validation_rejects_get(client):
     assert client.get("/api/session/calib_validation").status_code == 405
+
+
+@pytest.mark.parametrize("authorization", [None, "Bearer invalid"])
+def test_integrated_calibration_requires_authorization(client, authorization):
+    headers = {"Authorization": authorization} if authorization else {}
+    response = client.post(
+        "/api/session/calib_validation",
+        data={"from_ruxailab": json.dumps(True)},
+        headers=headers,
+    )
+    assert response.status_code == 401
+
+
+def test_standalone_calibration_does_not_require_authorization(
+    client, sample_iris_points, sample_calib_iris_points, tmp_path,
+):
+    form_data = {
+        "from_ruxailab": json.dumps(False),
+        "file_name": json.dumps("standalone"),
+        "fixed_circle_iris_points": json.dumps(sample_iris_points),
+        "calib_circle_iris_points": json.dumps(sample_calib_iris_points),
+        "screen_height": json.dumps(600),
+        "screen_width": json.dumps(1000),
+        "model": json.dumps("Linear Regression"),
+        "k": json.dumps(2),
+    }
+    with patch("app.routes.session.Path") as mock_path, \
+         patch("app.routes.session.requests.post") as post, \
+         patch("app.routes.session.gaze_tracker.predict", return_value={}), \
+         patch("app.routes.session.evaluate_all_models", return_value=None):
+        mock_path.return_value.absolute.return_value = tmp_path
+        response = client.post("/api/session/calib_validation", data=form_data)
+    assert response.status_code == 200
+    post.assert_not_called()
+
+
+@pytest.mark.parametrize("upstream_failure", [False, True])
+def test_integrated_calibration_forwards_authorization(
+    client, sample_iris_points, sample_calib_iris_points, tmp_path, monkeypatch,
+    upstream_failure,
+):
+    monkeypatch.setenv("FUNCTIONS_ENDPOINT_URL", "https://functions.example")
+    form_data = {
+        "from_ruxailab": json.dumps(True),
+        "file_name": json.dumps("test_session"),
+        "user_id": json.dumps("user-1"),
+        "study_id": json.dumps("study-1"),
+        "fixed_circle_iris_points": json.dumps(sample_iris_points),
+        "calib_circle_iris_points": json.dumps(sample_calib_iris_points),
+        "screen_height": json.dumps(600),
+        "screen_width": json.dumps(1000),
+        "model": json.dumps("Linear Regression"),
+        "k": json.dumps(2),
+    }
+    with patch("app.routes.session.Path") as mock_path, \
+         patch("app.routes.session.requests.post") as post, \
+         patch("app.routes.session.gaze_tracker.predict", return_value={}), \
+         patch("app.routes.session.evaluate_all_models", return_value=None):
+        mock_path.return_value.absolute.return_value = tmp_path
+        if upstream_failure:
+            post.return_value.raise_for_status.side_effect = requests.HTTPError("denied")
+        response = client.post(
+            "/api/session/calib_validation",
+            data=form_data,
+            headers={"Authorization": "Bearer " + "a" * 64},
+        )
+    assert response.status_code == (502 if upstream_failure else 200)
+    assert post.call_args.kwargs["headers"] == {"Authorization": "Bearer " + "a" * 64}
+    assert post.call_args.args[0] == "https://functions.example/receiveCalibration"
 
 
 def test_batch_predict_needs_calib_id(client):
