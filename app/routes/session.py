@@ -186,12 +186,13 @@ def calib_results():
         "screen_height",
         "screen_width",
     ]
+    extra_norm_cols = ["norm_lx", "norm_ly", "norm_rx", "norm_ry", "head_yaw", "head_pitch", "head_roll"]
+    if fixed_points and any(c in fixed_points[0] for c in extra_norm_cols):
+        csv_columns.extend(extra_norm_cols)
 
-    # Save the calibration points to the CSV file
     try:
-        # Open CSV file
         with open(calib_csv_file, "w") as csvfile:
-            writer = csv.DictWriter(csvfile, fieldnames=csv_columns)
+            writer = csv.DictWriter(csvfile, fieldnames=csv_columns, extrasaction="ignore")
             writer.writeheader()
 
             # Write calibration points to CSV file
@@ -212,7 +213,7 @@ def calib_results():
     csv_columns = ["left_iris_x", "left_iris_y", "right_iris_x", "right_iris_y"]
     try:
         with open(predict_csv_file, "w") as csvfile:
-            writer = csv.DictWriter(csvfile, fieldnames=csv_columns)
+            writer = csv.DictWriter(csvfile, fieldnames=csv_columns, extrasaction="ignore")
             writer.writeheader()
             for data in calib_points:
                 # print(data)
