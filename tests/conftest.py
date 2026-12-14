@@ -27,7 +27,7 @@ def sample_iris_points():
         (900, 100, 0.60, 0.30, 0.85, 0.30),
     ]
     for px, py, lx, ly, rx, ry in calibration_targets:
-        for jitter in [-0.01, 0.0, 0.01]:
+        for jitter in [-0.02, -0.01, 0.0, 0.01, 0.02]:
             points.append({
                 "left_iris_x": lx + jitter, "left_iris_y": ly + jitter,
                 "right_iris_x": rx + jitter, "right_iris_y": ry + jitter,
@@ -55,18 +55,6 @@ def calib_csv_path(tmp_path, sample_iris_points):
         writer.writeheader()
         for row in sample_iris_points:
             writer.writerow({**row, "screen_height": 600, "screen_width": 1000})
-    return str(csv_path)
-
-
-@pytest.fixture
-def predict_csv_path(tmp_path, sample_calib_iris_points):
-    csv_path = tmp_path / "test_predict_data.csv"
-    columns = ["left_iris_x", "left_iris_y", "right_iris_x", "right_iris_y"]
-    with open(csv_path, "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=columns)
-        writer.writeheader()
-        for row in sample_calib_iris_points:
-            writer.writerow(row)
     return str(csv_path)
 
 

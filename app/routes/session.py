@@ -139,6 +139,9 @@ def convert_nan_to_none(obj):
 
 def calib_results():
     from_ruxailab = json.loads(request.form['from_ruxailab'])
+    authorization = request.headers.get('Authorization')
+    if from_ruxailab and not re.fullmatch(r"Bearer [a-f0-9]{64}", authorization or ""):
+        return jsonify(error="Calibration authorization is required"), 401
     user_id = json.loads(
         request.form.get('user_id', 'null')
     )
@@ -257,8 +260,10 @@ def calib_results():
                 "timestamp": timestamp,
             }
             
-            FUNCTIONS_ENDPOINT_URL = os.getenv('FUNCTIONS_ENDPOINT_URL')
-            FUNCTIONS_ENDPOINT_URL+='/receiveCalibration'    
+            functions_endpoint_url = os.getenv('FUNCTIONS_ENDPOINT_URL')
+            if not functions_endpoint_url:
+                app.logger.error("FUNCTIONS_ENDPOINT_URL is not configured")
+                return jsonify(error="RUXAILAB calibration service is not configured"), 503
 
             print(
                 "[calibration] sending calibration",
@@ -271,10 +276,16 @@ def calib_results():
                 }
             )
 
-            resp = requests.post(FUNCTIONS_ENDPOINT_URL, json=payload)
-            print("Sent to RuxaiLab:", resp.status_code, resp.text)
-        except Exception as e:
-            print("Error sending to RuxaiLab:", e)
+            resp = requests.post(
+                functions_endpoint_url.rstrip('/') + '/receiveCalibration',
+                json=payload,
+                headers={"Authorization": authorization},
+                timeout=30,
+            )
+            resp.raise_for_status()
+        except requests.RequestException:
+            app.logger.exception("Error sending calibration to RuxaiLab")
+            return jsonify(error="Could not save calibration to RUXAILAB"), 502
 
     # Convert NaN values to None before returning JSON
     data = convert_nan_to_none(data)
