@@ -54,11 +54,34 @@ def legacy_model_name(model_name: Optional[str]) -> str:
     return model_name
 
 
+NORM_POSE_COLS = [
+    "norm_lx",
+    "norm_ly",
+    "norm_rx",
+    "norm_ry",
+    "head_yaw",
+    "head_pitch",
+    "head_roll",
+]
+
+
 def extract_engineered_features(
     df: pd.DataFrame,
     train_ref: Optional[Dict[str, float]] = None,
 ) -> Tuple[np.ndarray, np.ndarray, Dict[str, float]]:
-    """Extract X and Y engineered gaze features using training-only reference stats."""
+    """Extract X and Y gaze features using normalized + head-pose landmarks when available."""
+    if set(NORM_POSE_COLS).issubset(df.columns) and not df[NORM_POSE_COLS].isna().any().any():
+        nlx = df["norm_lx"].values.astype(float)
+        nly = df["norm_ly"].values.astype(float)
+        nrx = df["norm_rx"].values.astype(float)
+        nry = df["norm_ry"].values.astype(float)
+        yaw = df["head_yaw"].values.astype(float)
+        pitch = df["head_pitch"].values.astype(float)
+        roll = df["head_roll"].values.astype(float)
+        X_x = np.column_stack([nlx, nrx, nlx - nrx, yaw, pitch, roll])
+        X_y = np.column_stack([nly, nry, nly - nry, yaw, pitch, roll])
+        return X_x, X_y, (train_ref or {})
+
     lx = df["left_iris_x"].values.astype(float)
     rx = df["right_iris_x"].values.astype(float)
     ly = df["left_iris_y"].values.astype(float)
