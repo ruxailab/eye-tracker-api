@@ -422,6 +422,48 @@ def _evaluate_lopo(df: pd.DataFrame, base_pipeline) -> Optional[Dict[str, Any]]:
     return metrics
 
 
+def _export_live_predictors(df: pd.DataFrame, models_dict: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """Fit linear/poly models on full calibration data and export weights for instant browser inference."""
+    X_x, X_y, ref_stats = extract_engineered_features(df)
+    y_x = df["point_x"].values.astype(float)
+    y_y = df["point_y"].values.astype(float)
+    mode = "norm_pose" if not ref_stats else "legacy_4iris"
+
+    predictors: Dict[str, Any] = {}
+    for name, spec in models_dict.items():
+        if name.startswith("Support Vector") or name == "Random Forest Regressor":
+            continue
+        pipe_x = clone(spec["pipeline"])
+        pipe_y = clone(spec["pipeline"])
+        pipe_x.fit(X_x, y_x)
+        pipe_y.fit(X_y, y_y)
+
+        scaler_x = pipe_x.named_steps["standardscaler"]
+        scaler_y = pipe_y.named_steps["standardscaler"]
+        use_poly = "polynomialfeatures" in pipe_x.named_steps
+        final_x = pipe_x.steps[-1][1]
+        final_y = pipe_y.steps[-1][1]
+
+        predictors[name] = {
+            "mode": mode,
+            "use_poly": use_poly,
+            "ref_stats": ref_stats,
+            "x": {
+                "mean": [float(v) for v in scaler_x.mean_],
+                "scale": [float(v) for v in scaler_x.scale_],
+                "coef": [float(v) for v in np.ravel(final_x.coef_)],
+                "intercept": float(final_x.intercept_),
+            },
+            "y": {
+                "mean": [float(v) for v in scaler_y.mean_],
+                "scale": [float(v) for v in scaler_y.scale_],
+                "coef": [float(v) for v in np.ravel(final_y.coef_)],
+                "intercept": float(final_y.intercept_),
+            },
+        }
+    return predictors
+
+
 def evaluate_all_models(
     csv_path: str,
     selected_model: str = "Linear Regression",
@@ -480,4 +522,5 @@ def evaluate_all_models(
             "best_stratified_model": best_stratified,
         },
         "models": results,
+        "live_predictors": _export_live_predictors(df, models_dict),
     }
