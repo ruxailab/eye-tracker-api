@@ -150,12 +150,6 @@ def build_comparison_models(seed: int = 42) -> Dict[str, Dict[str, Any]]:
             "family": "Linear",
             "params": {"alpha": 0.1},
         },
-        "Elastic Net": {
-            "estimator": ElasticNet(alpha=1.0, l1_ratio=0.5, random_state=seed, max_iter=2000),
-            "use_poly": False,
-            "family": "Linear",
-            "params": {"alpha": 1.0, "l1_ratio": 0.5},
-        },
         "Bayesian Ridge": {
             "estimator": BayesianRidge(alpha_init=1.0, lambda_init=1e-3),
             "use_poly": False,
@@ -175,18 +169,6 @@ def build_comparison_models(seed: int = 42) -> Dict[str, Dict[str, Any]]:
             "use_poly": False,
             "family": "SVR",
             "params": {"kernel": "linear", "C": 1.0},
-        },
-        "Support Vector Regressor (RBF)": {
-            "estimator": SVR(kernel="rbf", C=10.0, gamma=0.1),
-            "use_poly": False,
-            "family": "SVR",
-            "params": {"kernel": "rbf", "C": 10.0, "gamma": 0.1},
-        },
-        "Support Vector Regressor (Poly)": {
-            "estimator": SVR(kernel="poly", degree=2, C=1.0),
-            "use_poly": False,
-            "family": "SVR",
-            "params": {"kernel": "poly", "degree": 2, "C": 1.0},
         },
         "Random Forest Regressor": {
             "estimator": RandomForestRegressor(
